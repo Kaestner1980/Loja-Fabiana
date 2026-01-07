@@ -1,0 +1,320 @@
+// prisma/schema.prisma
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ==================== USUÁRIOS ====================
+
+model Usuario {
+  id            String    @id @default(cuid())
+  nome          String
+  email         String    @unique
+  senha         String
+  role          Role      @default(VENDEDOR)
+  ativo         Boolean   @default(true)
+  vendas        Venda[]
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+}
+
+enum Role {
+  ADMIN
+  GERENTE
+  VENDEDOR
+}
+
+// ==================== PRODUTOS ====================
+
+model Categoria {
+  id            String        @id @default(cuid())
+  nome          String        @unique
+  descricao     String?
+  subcategorias Subcategoria[]
+  produtos      Produto[]
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+}
+
+model Subcategoria {
+  id            String    @id @default(cuid())
+  nome          String
+  categoriaId   String
+  categoria     Categoria @relation(fields: [categoriaId], references: [id])
+  produtos      Produto[]
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@unique([nome, categoriaId])
+}
+
+model Produto {
+  id              String          @id @default(cuid())
+  codigoBarras    String?         @unique
+  nome            String
+  descricao       String?
+  categoriaId     String
+  categoria       Categoria       @relation(fields: [categoriaId], references: [id])
+  subcategoriaId  String?
+  subcategoria    Subcategoria?   @relation(fields: [subcategoriaId], references: [id])
+  marca           String?
+  fornecedorId    String?
+  fornecedor      Fornecedor?     @relation(fields: [fornecedorId], references: [id])
+  precoCusto      Decimal         @db.Decimal(10, 2)
+  precoVenda      Decimal         @db.Decimal(10, 2)
+  estoqueAtual    Int             @default(0)
+  estoqueMinimo   Int             @default(5)
+  unidade         String          @default("UN")
+  ncm             String?
+  imagemUrl       String?
+  ativo           Boolean         @default(true)
+  itensVenda      ItemVenda[]
+  itensEntrada    ItemNotaEntrada[]
+  movimentacoes   MovimentacaoEstoque[]
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+}
+
+// ==================== ESTOQUE ====================
+
+model MovimentacaoEstoque {
+  id            String              @id @default(cuid())
+  produtoId     String
+  produto       Produto             @relation(fields: [produtoId], references: [id])
+  tipo          TipoMovimentacao
+  quantidade    Int
+  estoqueAntes  Int
+  estoqueDepois Int
+  motivo        String?
+  documentoRef  String?
+  createdAt     DateTime            @default(now())
+}
+
+enum TipoMovimentacao {
+  ENTRADA
+  SAIDA
+  AJUSTE_POSITIVO
+  AJUSTE_NEGATIVO
+}
+
+// ==================== CLIENTES ====================
+
+model Cliente {
+  id          String    @id @default(cuid())
+  nome        String
+  cpfCnpj     String?   @unique
+  telefone    String?
+  email       String?
+  endereco    String?
+  cidade      String?
+  estado      String?
+  cep         String?
+  observacoes String?
+  vendas      Venda[]
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+}
+
+// ==================== VENDAS ====================
+
+model Venda {
+  id              String          @id @default(cuid())
+  numero          Int             @unique @default(autoincrement())
+  clienteId       String?
+  cliente         Cliente?        @relation(fields: [clienteId], references: [id])
+  vendedorId      String
+  vendedor        Usuario         @relation(fields: [vendedorId], references: [id])
+  itens           ItemVenda[]
+  pagamentos      Pagamento[]
+  subtotal        Decimal         @db.Decimal(10, 2)
+  desconto        Decimal         @default(0) @db.Decimal(10, 2)
+  total           Decimal         @db.Decimal(10, 2)
+  status          StatusVenda     @default(FINALIZADA)
+  cupomId         String?
+  cupom           Cupom?
+  notaFiscalId    String?
+  notaFiscal      NotaFiscal?
+  observacoes     String?
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+}
+
+enum StatusVenda {
+  PENDENTE
+  FINALIZADA
+  CANCELADA
+}
+
+model ItemVenda {
+  id            String    @id @default(cuid())
+  vendaId       String
+  venda         Venda     @relation(fields: [vendaId], references: [id], onDelete: Cascade)
+  produtoId     String
+  produto       Produto   @relation(fields: [produtoId], references: [id])
+  quantidade    Int
+  precoUnitario Decimal   @db.Decimal(10, 2)
+  desconto      Decimal   @default(0) @db.Decimal(10, 2)
+  total         Decimal   @db.Decimal(10, 2)
+}
+
+model Pagamento {
+  id              String          @id @default(cuid())
+  vendaId         String
+  venda           Venda           @relation(fields: [vendaId], references: [id], onDelete: Cascade)
+  formaPagamento  FormaPagamento
+  valor           Decimal         @db.Decimal(10, 2)
+  troco           Decimal?        @db.Decimal(10, 2)
+  bandeira        String?
+  nsu             String?
+  autorizacao     String?
+  createdAt       DateTime        @default(now())
+}
+
+enum FormaPagamento {
+  DINHEIRO
+  PIX
+  CARTAO_DEBITO
+  CARTAO_CREDITO
+}
+
+// ==================== DOCUMENTOS FISCAIS ====================
+
+model Cupom {
+  id          String    @id @default(cuid())
+  numero      Int       @unique @default(autoincrement())
+  vendaId     String    @unique
+  venda       Venda     @relation(fields: [vendaId], references: [id])
+  conteudo    String    @db.Text
+  impresso    Boolean   @default(false)
+  createdAt   DateTime  @default(now())
+}
+
+model NotaFiscal {
+  id              String          @id @default(cuid())
+  vendaId         String          @unique
+  venda           Venda           @relation(fields: [vendaId], references: [id])
+  tipo            TipoNota
+  numero          Int
+  serie           Int
+  chaveAcesso     String?         @unique
+  protocolo       String?
+  xmlEnvio        String?         @db.Text
+  xmlRetorno      String?         @db.Text
+  danfeUrl        String?
+  status          StatusNota      @default(PENDENTE)
+  motivoCancelamento String?
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+}
+
+enum TipoNota {
+  NFE
+  NFCE
+}
+
+enum StatusNota {
+  PENDENTE
+  EMITIDA
+  CANCELADA
+  REJEITADA
+}
+
+// ==================== FORNECEDORES E COMPRAS ====================
+
+model Fornecedor {
+  id            String          @id @default(cuid())
+  razaoSocial   String
+  nomeFantasia  String?
+  cnpj          String          @unique
+  inscricaoEstadual String?
+  telefone      String?
+  email         String?
+  endereco      String?
+  cidade        String?
+  estado        String?
+  cep           String?
+  observacoes   String?
+  produtos      Produto[]
+  notasEntrada  NotaEntrada[]
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+}
+
+model NotaEntrada {
+  id              String              @id @default(cuid())
+  numero          String
+  serie           String?
+  chaveAcesso     String?             @unique
+  fornecedorId    String
+  fornecedor      Fornecedor          @relation(fields: [fornecedorId], references: [id])
+  dataEmissao     DateTime
+  dataEntrada     DateTime            @default(now())
+  itens           ItemNotaEntrada[]
+  valorTotal      Decimal             @db.Decimal(10, 2)
+  xmlOriginal     String?             @db.Text
+  contasPagar     ContaPagar[]
+  observacoes     String?
+  createdAt       DateTime            @default(now())
+  updatedAt       DateTime            @updatedAt
+}
+
+model ItemNotaEntrada {
+  id              String        @id @default(cuid())
+  notaEntradaId   String
+  notaEntrada     NotaEntrada   @relation(fields: [notaEntradaId], references: [id], onDelete: Cascade)
+  produtoId       String
+  produto         Produto       @relation(fields: [produtoId], references: [id])
+  quantidade      Int
+  valorUnitario   Decimal       @db.Decimal(10, 2)
+  valorTotal      Decimal       @db.Decimal(10, 2)
+}
+
+// ==================== FINANCEIRO ====================
+
+model ContaPagar {
+  id              String        @id @default(cuid())
+  notaEntradaId   String?
+  notaEntrada     NotaEntrada?  @relation(fields: [notaEntradaId], references: [id])
+  descricao       String
+  valor           Decimal       @db.Decimal(10, 2)
+  dataVencimento  DateTime
+  dataPagamento   DateTime?
+  status          StatusConta   @default(PENDENTE)
+  observacoes     String?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+}
+
+enum StatusConta {
+  PENDENTE
+  PAGO
+  VENCIDO
+  CANCELADO
+}
+
+// ==================== CONFIGURAÇÕES ====================
+
+model ConfiguracaoLoja {
+  id                  String    @id @default(cuid())
+  nomeFantasia        String
+  razaoSocial         String?
+  cnpj                String?
+  inscricaoEstadual   String?
+  telefone            String?
+  email               String?
+  endereco            String?
+  cidade              String?
+  estado              String?
+  cep                 String?
+  logoUrl             String?
+  regimeTributario    String?
+  certificadoDigital  Bytes?
+  senhaCertificado    String?
+  ambienteFiscal      String    @default("homologacao")
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+}
